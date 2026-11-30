@@ -56,6 +56,11 @@ CLAIM_TOKEN_SHARED = False
 # (BlePackage.reqCmdToPkg). Ours came from a TT capture; False keeps the shipped form.
 APP_FRAMING = False
 
+# CONFIG_NET_WITH_WIFI - send the account-bound frame even when WiFi credentials are supplied,
+# which is what the app does when it adds a station. False keeps the shipped rule (an SSID means
+# the legacy TT provisioning frame).
+CONFIG_NET_WITH_WIFI = False
+
 
 class PairingResult(Enum):
     """Outcome of a BLE pairing attempt."""
@@ -254,6 +259,7 @@ async def _pairing_cycle(
             user_id=user_id,
             token=claim_token,
             app_framing=APP_FRAMING,
+            force_config_net=CONFIG_NET_WITH_WIFI,
         )
         for pkt in auth_seq:
             await client.write_gatt_char(WRITE_CHAR_UUID, pkt, response=False)

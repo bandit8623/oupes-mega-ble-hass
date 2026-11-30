@@ -564,6 +564,7 @@ def build_init_sequence(
     user_id: int = 0,
     token: str = "",
     app_framing: bool = False,
+    force_config_net: bool = False,
 ) -> list[bytes]:
     """Return the AUTH frame sequence that installs / verifies *device_key*.
 
@@ -576,7 +577,10 @@ def build_init_sequence(
     Legacy stations (BLE name ``TT``) leave both empty and receive the original
     sequence byte-for-byte unchanged.
     """
-    if (open_id or user_id) and not ssid:
+    # The app hands its WiFi credentials into this same account-bound frame
+    # (DeviceSearchFragment.toSendConfigNetData passes WifiInfo(ssid, bssid, password)); the
+    # `and not ssid` here dates from when an SSID meant the TT provisioning path.
+    if (open_id or user_id) and (force_config_net or not ssid):
         return build_config_net_info(
             device_key, open_id=open_id, user_id=user_id, token=token,
             app_framing=app_framing,
