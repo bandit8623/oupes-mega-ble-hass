@@ -95,3 +95,18 @@ def test_the_shipped_flag_is_off():
     """The token form must not change live behaviour until it is tested on a station."""
     src = (pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "oupes_mega_ble" / "ble_pairing.py").read_text(encoding="utf-8")
     assert "CLAIM_WITH_TOKEN = False" in src
+
+
+def test_reconfigure_releases_the_ble_link_before_claiming():
+    """The station serves one client; the coordinator must let go before a claim.
+
+    Field evidence 2026-11-30: at the unit, the Bluetooth indicator was solid while a claim ran
+    from the reconfigure dialog, i.e. Home Assistant itself held the link.
+    """
+    src = (pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "oupes_mega_ble" / "config_flow.py").read_text(encoding="utf-8")
+    at = src.index("async def async_step_reconfigure_pairing")
+    body = src[at:src.index("if not self._reconfigure_task.done()", at)]
+    # unloading the entry stops the coordinator's continuous task; shutting the coordinator
+    # down alone let it reconnect into the middle of the claim
+    assert "config_entries.async_unload" in body
+    assert body.index("async_unload") < body.index("async_pair_device(**kwargs)")
