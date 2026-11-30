@@ -22,7 +22,13 @@ from bleak_retry_connector import establish_connection
 from homeassistant.components.bluetooth import async_ble_device_from_address
 from homeassistant.core import HomeAssistant
 
-from .protocol import WRITE_CHAR_UUID, NOTIFY_CHAR_UUID, _crc8, build_init_sequence
+from .protocol import (
+    WRITE_CHAR_UUID,
+    NOTIFY_CHAR_UUID,
+    _crc8,
+    build_init_sequence,
+    generate_claim_token,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,6 +36,12 @@ _LOGGER = logging.getLogger(__name__)
 # use; for BLE-only / HA-only setups it is irrelevant, but the claim packet
 # format requires it.
 _DUMMY_TOKEN = b"HALOCAL000000000000000000000000"[:30]
+
+# EXPERIMENT 2026-11-30 (issue: a claim is refused with 03 80 01 01 01). The app claims a station
+# with the token form of the config-net-info frame - opcode 0xA3 and a 30-character token - while
+# this integration has only ever sent the token-less form (0xA8 + user id), which authenticates but
+# has never been accepted as a claim. False keeps the shipped behaviour; a test build flips it.
+CLAIM_WITH_TOKEN = False
 
 
 class PairingResult(Enum):
@@ -217,6 +229,9 @@ async def _pairing_cycle(
         # supplied; an identity-less AUTH is answered and then dropped. With an
         # SSID present the legacy frame is still used, which is why WiFi setup on
         # this family is listed as untested in the README.
+        claim_token = generate_claim_token() if CLAIM_WITH_TOKEN else ""
+        if claim_token:
+            await report("Claiming with the app's token form (0xA3)...")
         auth_seq = build_init_sequence(
             key,
             ssid=ssid,
@@ -224,6 +239,7 @@ async def _pairing_cycle(
             region=region,
             open_id=open_id,
             user_id=user_id,
+            token=claim_token,
         )
         for pkt in auth_seq:
             await client.write_gatt_char(WRITE_CHAR_UUID, pkt, response=False)

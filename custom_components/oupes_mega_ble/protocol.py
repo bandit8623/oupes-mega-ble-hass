@@ -361,6 +361,21 @@ def derive_device_key(user_id: int) -> str:
     return hashlib.md5(str(int(user_id)).encode("ascii")).hexdigest()[:10]
 
 
+CLAIM_TOKEN_LEN = 30
+_CLAIM_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def generate_claim_token(length: int = CLAIM_TOKEN_LEN) -> str:
+    """A claim token in the vendor app's shape: 30 characters, [A-Za-z0-9].
+
+    The app keeps one (`AppParams.configNetToken`, made by `generateRandomString(30)`), which is
+    what it puts in the 0xA3 config-net-info frame - the form it uses to claim a station.
+    """
+    import secrets as _secrets
+
+    return "".join(_secrets.choice(_CLAIM_ALPHABET) for _ in range(length))
+
+
 def build_config_net_body(
     device_key: str,
     open_id: str = "",

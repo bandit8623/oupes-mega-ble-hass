@@ -81,3 +81,17 @@ if __name__ == "__main__":
                 print("  FAIL  " + name + chr(10) + "        " + str(exc))
     print("some tests failed" if failed else "all tests passed")
     sys.exit(1 if failed else 0)
+
+
+def test_claim_token_looks_like_the_app_s():
+    gen = _NS["generate_claim_token"]
+    t = gen()
+    assert len(t) == 30
+    assert all(c.isalnum() and c.isascii() for c in t)
+    assert gen() != gen()
+
+
+def test_the_shipped_flag_is_off():
+    """The token form must not change live behaviour until it is tested on a station."""
+    src = (pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "oupes_mega_ble" / "ble_pairing.py").read_text(encoding="utf-8")
+    assert "CLAIM_WITH_TOKEN = False" in src
