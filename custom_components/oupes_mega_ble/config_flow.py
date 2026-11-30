@@ -1255,6 +1255,13 @@ class OUPESMegaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if result == PairingResult.SUCCESS:
             return self.async_show_progress_done(next_step_id="reconfigure_save")
 
+        # The claim step unloaded the entry to free the station's single BLE slot. On failure the
+        # flow returns to the form instead of saving, so the entry has to be brought back here or
+        # it stays unloaded and Home Assistant goes blind until the next restart.
+        entry = self._get_reconfigure_entry()
+        if entry.entry_id not in self.hass.data.get(DOMAIN, {}):
+            self.hass.async_create_task(self.hass.config_entries.async_reload(entry.entry_id))
+
         if result == PairingResult.DEVICE_NOT_FOUND:
             self._pairing_error = "pairing_device_not_found"
         elif result == PairingResult.CONNECTION_FAILED:

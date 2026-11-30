@@ -43,6 +43,15 @@ _DUMMY_TOKEN = b"HALOCAL000000000000000000000000"[:30]
 # has never been accepted as a claim. False keeps the shipped behaviour; a test build flips it.
 CLAIM_WITH_TOKEN = False
 
+# EXPERIMENT 2026-11-30 (second and third variants, tested in this order):
+#   SKIP_CLAIM_STEP  - send only the config-net frame and never the 0x03 CLAIM burst. The app's
+#                      claim path builds no such burst; on WP the key may live in that first frame
+#                      alone.
+#   CLAIM_TOKEN_SHARED - when the 0x03 burst is sent, carry the same token used in AUTH instead of
+#                      the fixed dummy, in case the station expects one identity across both.
+SKIP_CLAIM_STEP = False
+CLAIM_TOKEN_SHARED = False
+
 
 class PairingResult(Enum):
     """Outcome of a BLE pairing attempt."""
@@ -275,11 +284,16 @@ async def _pairing_cycle(
                 break
 
         # Step 5: CLAIM data
-        await report("Sending claim data...")
-        claim_seq = _build_claim(key)
-        for pkt in claim_seq:
-            await client.write_gatt_char(WRITE_CHAR_UUID, pkt, response=False)
-            await asyncio.sleep(0.05)
+        if not SKIP_CLAIM_STEP:
+            await report("Sending claim data...")
+            claim_seq = _build_claim(
+                key,
+                token=(claim_token.encode("ascii", "ignore") if CLAIM_TOKEN_SHARED and claim_token
+                       else _DUMMY_TOKEN),
+            )
+            for pkt in claim_seq:
+                await client.write_gatt_char(WRITE_CHAR_UUID, pkt, response=False)
+                await asyncio.sleep(0.05)
 
         # Step 6: keepalive + wait for confirmation
         keepalive = bytes.fromhex(

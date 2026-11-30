@@ -110,3 +110,15 @@ def test_reconfigure_releases_the_ble_link_before_claiming():
     # down alone let it reconnect into the middle of the claim
     assert "config_entries.async_unload" in body
     assert body.index("async_unload") < body.index("async_pair_device(**kwargs)")
+
+
+def test_a_failed_claim_reloads_the_entry():
+    """The claim unloads the entry to free the radio; a failure must bring it back.
+
+    Without this, a failed re-pair left the entry unloaded and Home Assistant blind to the
+    station until the next restart (seen 2026-11-30 21:24).
+    """
+    src = (pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "oupes_mega_ble" / "config_flow.py").read_text(encoding="utf-8")
+    at = src.index("async def async_step_reconfigure_pairing")
+    body = src[at:src.index("async def async_step_reconfigure_save", at)]
+    assert "async_reload(entry.entry_id)" in body
