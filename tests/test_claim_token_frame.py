@@ -122,3 +122,22 @@ def test_a_failed_claim_reloads_the_entry():
     at = src.index("async def async_step_reconfigure_pairing")
     body = src[at:src.index("async def async_step_reconfigure_save", at)]
     assert "async_reload(entry.entry_id)" in body
+
+
+def test_app_framing_flags_the_final_chunk_and_drops_the_terminator():
+    """BlePackage.reqCmdToPkg: last chunk carries index|0x80, and nothing follows it."""
+    build = _NS["build_config_net_info"]
+    frames = build(KEY, open_id=OPEN_ID, user_id=UID, token=TOKEN, app_framing=True)
+    n = len(frames)
+    assert [f[0] for f in frames] == [0x01] * n
+    assert [f[1] for f in frames[:-1]] == list(range(n - 1))      # plain indexes
+    assert frames[-1][1] == (n - 1) | 0x80                        # flagged last chunk
+    assert frames[-1][1] != 0x89 or n == 10                       # 0x89 only if it is chunk 10
+    assert all(len(f) == 20 for f in frames)
+
+
+def test_shipped_framing_still_ends_with_the_terminator():
+    build = _NS["build_config_net_info"]
+    frames = build(KEY, open_id=OPEN_ID, user_id=UID)
+    assert frames[-1][1] == 0x89
+    assert frames[-1][2:19] == bytes(17)      # empty terminator; byte 19 is its CRC

@@ -52,6 +52,10 @@ CLAIM_WITH_TOKEN = False
 SKIP_CLAIM_STEP = False
 CLAIM_TOKEN_SHARED = False
 
+# APP_FRAMING - the app flags its final chunk with 0x80 and sends no terminator packet
+# (BlePackage.reqCmdToPkg). Ours came from a TT capture; False keeps the shipped form.
+APP_FRAMING = False
+
 
 class PairingResult(Enum):
     """Outcome of a BLE pairing attempt."""
@@ -249,6 +253,7 @@ async def _pairing_cycle(
             open_id=open_id,
             user_id=user_id,
             token=claim_token,
+            app_framing=APP_FRAMING,
         )
         for pkt in auth_seq:
             await client.write_gatt_char(WRITE_CHAR_UUID, pkt, response=False)

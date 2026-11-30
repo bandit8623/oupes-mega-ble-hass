@@ -425,6 +425,7 @@ def build_config_net_info(
     cmd: int = OUPES_CMD_FIELD,
     prefix: int = 0x01,
     token: str = "",
+    app_framing: bool = False,
 ) -> list[bytes]:
     """Build the app's config-net-info (AUTH) frame sequence.
 
@@ -439,15 +440,20 @@ def build_config_net_info(
     if not payload:
         return []
     frames = []
-    for idx in range((len(payload) + 16) // 17):
-        chunk = payload[idx * 17 : idx * 17 + 17].ljust(17, b"\x00")
-        p = bytearray([prefix, idx]) + chunk
+    count = (len(payload) + 16) // 17
+    for idx in range(count):
+        chunk = payload[idx * 17 : idx * 17 + 17].ljust(17, bytes(1))
+        # The app (BlePackage.reqCmdToPkg, 1.7.2) flags the FINAL chunk with 0x80 and stops;
+        # the shipped form came from a TT capture - plain indexes plus an empty 0x89 packet.
+        seq = (idx | 0x80) if (app_framing and idx == count - 1) else idx
+        p = bytearray([prefix, seq]) + chunk
         p.append(_crc8(bytes(p[:19])))
         frames.append(bytes(p))
-    end = bytearray(20)
-    end[0], end[1] = prefix, 0x89
-    end[19] = _crc8(bytes(end[:19]))
-    frames.append(bytes(end))
+    if not app_framing:
+        endp = bytearray(20)
+        endp[0], endp[1] = prefix, 0x89
+        endp[19] = _crc8(bytes(endp[:19]))
+        frames.append(bytes(endp))
     return frames
 
 
@@ -557,6 +563,7 @@ def build_init_sequence(
     open_id: str = "",
     user_id: int = 0,
     token: str = "",
+    app_framing: bool = False,
 ) -> list[bytes]:
     """Return the AUTH frame sequence that installs / verifies *device_key*.
 
@@ -570,7 +577,10 @@ def build_init_sequence(
     sequence byte-for-byte unchanged.
     """
     if (open_id or user_id) and not ssid:
-        return build_config_net_info(device_key, open_id=open_id, user_id=user_id, token=token)
+        return build_config_net_info(
+            device_key, open_id=open_id, user_id=user_id, token=token,
+            app_framing=app_framing,
+        )
     return _build_init_sequence_legacy(device_key, ssid=ssid, psk=psk, region=region)
 
 
