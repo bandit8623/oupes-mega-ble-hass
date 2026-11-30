@@ -1,0 +1,83 @@
+"""The two forms of the app's config-net-info frame (read out of Cleanergy 1.7.2).
+
+`SingleBleDevice.getBleToDeviceSendConfigNetInfoCmd1` picks by whether it holds a claim token:
+
+    token      -> opcode 0xA3, the token occupies the token slot, nothing follows
+    no token   -> opcode 0xA8, ten zero bytes, then the user id (5 bytes, big endian)
+
+This integration has always sent the token-less form. It authenticates - the station streams
+telemetry - but it has never been accepted as a claim, which is why the token form exists here.
+"""
+
+import pathlib
+import sys
+
+_SRC = pathlib.Path(__file__).resolve().parents[1] / "custom_components" / "oupes_mega_ble" / "protocol.py"
+_NS: dict = {}
+exec(compile(_SRC.read_text(encoding="utf-8"), "protocol.py", "exec"), _NS)
+body = _NS["build_config_net_body"]
+field = _NS["_field"]
+
+KEY = "bd236b1695"
+OPEN_ID = "oZx8Yk3pQr7sT1uV5wX9yA2b"
+UID = 24680
+TOKEN = "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"[:30]
+
+
+def test_token_form_uses_the_claim_opcode_and_carries_the_token():
+    b = body(KEY, open_id=OPEN_ID, user_id=UID, token=TOKEN)
+    assert b[0] == 0x01                      # frame prefix
+    assert b[1] == 0xA3                      # claim opcode
+    assert TOKEN.encode() in b
+    # the app appends nothing after the token in this form
+    assert not b.endswith(UID.to_bytes(5, "big"))
+
+
+def test_token_form_ends_with_the_token():
+    b = body(KEY, open_id=OPEN_ID, user_id=UID, token=TOKEN)
+    assert b.endswith(TOKEN.encode())
+
+
+def test_tokenless_form_keeps_the_auth_opcode_and_user_id():
+    b = body(KEY, open_id=OPEN_ID, user_id=UID)
+    assert b[1] == 0xA8                      # what has always been sent
+    assert b.endswith(UID.to_bytes(5, "big"))
+
+
+def test_tokenless_form_has_ten_zero_bytes_before_the_user_id():
+    b = body(KEY, open_id=OPEN_ID, user_id=UID)
+    tail = b[-15:-5]
+    assert tail == bytes(10)
+
+
+def test_empty_ssid_is_filled_with_0x01_bytes():
+    b = body(KEY)
+    # prefix, opcode, then the 32-byte ssid field
+    assert b[2:34] == bytes([1]) * 32
+
+
+def test_both_forms_share_the_prefix_and_ssid_layout():
+    a = body(KEY, open_id=OPEN_ID, user_id=UID)
+    b = body(KEY, open_id=OPEN_ID, user_id=UID, token=TOKEN)
+    assert a[0] == b[0] == 0x01
+    assert a[2:34] == b[2:34]
+
+
+def test_key_and_open_id_fields_are_where_the_app_puts_them():
+    b = body(KEY, open_id=OPEN_ID, user_id=UID)
+    assert b[34 + 64 + 6 : 34 + 64 + 6 + 10] == field(KEY, 10)
+    assert b[34 + 64 + 6 + 10 : 34 + 64 + 6 + 10 + 33] == field(OPEN_ID, 33)
+
+
+if __name__ == "__main__":
+    failed = 0
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print("  PASS  " + name)
+            except AssertionError as exc:
+                failed += 1
+                print("  FAIL  " + name + chr(10) + "        " + str(exc))
+    print("some tests failed" if failed else "all tests passed")
+    sys.exit(1 if failed else 0)

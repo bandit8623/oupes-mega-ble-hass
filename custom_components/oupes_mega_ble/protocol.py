@@ -308,7 +308,8 @@ def build_query_commands(dpids: list[int], batch_size: int = 7) -> list[bytes]:
 # the cloud login response); nothing about the account is stored here.
 # --------------------------------------------------------------------------
 OUPES_CMD_FIELD = 16          # value the app passes as `cmd` for BLE
-OUPES_LEN_BYTE = 0xA8         # 168-byte field block (WP / power stations)
+OUPES_LEN_BYTE = 0xA8         # opcode for the token-less WP form (see build_config_net_info)
+OUPES_CLAIM_OPCODE = 0xA3     # the app's opcode when it holds a claim token
 
 
 def _field(s: str, n: int) -> bytes:
@@ -360,6 +361,45 @@ def derive_device_key(user_id: int) -> str:
     return hashlib.md5(str(int(user_id)).encode("ascii")).hexdigest()[:10]
 
 
+def build_config_net_body(
+    device_key: str,
+    open_id: str = "",
+    user_id: int = 0,
+    ssid: str = "",
+    psk: str = "",
+    bssid: str = "",
+    cmd: int = OUPES_CMD_FIELD,
+    token: str = "",
+) -> bytes:
+    """The app's config-net-info payload, without BLE framing.
+
+    Two forms, chosen exactly as the app chooses them (see build_config_net_info):
+      token present  -> opcode 0xA3, the token in the token slot, nothing after it
+      no token (WP)  -> opcode 0xA8, ten zero bytes, then the user id
+    Split out so the frame can be asserted byte for byte in the tests.
+    """
+    key = device_key.strip()
+    if not key:
+        return b""
+    ssid_f = bytes([1]) * 32 if not ssid else _field(ssid, 32)
+    cmd_b = bytes([(cmd >> 24) & 0xFF, (cmd >> 16) & 0xFF, (cmd >> 8) & 0xFF, cmd & 0xFF])
+    body = bytearray()
+    body += bytes([OUPES_CLAIM_OPCODE if token else OUPES_LEN_BYTE])
+    body += ssid_f
+    body += _field(psk, 64)
+    body += _field(bssid.replace(":", ""), 6)
+    body += _field(key, 10)
+    body += _field(open_id, 33)
+    body += cmd_b
+    body += cmd_b
+    if token:
+        body += token.encode("ascii", "ignore")
+    else:
+        body += b"\x00" * 10
+        body += user_id.to_bytes(5, "big")
+    return bytes([0x01]) + bytes(body)
+
+
 def build_config_net_info(
     device_key: str,
     open_id: str = "",
@@ -369,6 +409,7 @@ def build_config_net_info(
     bssid: str = "",
     cmd: int = OUPES_CMD_FIELD,
     prefix: int = 0x01,
+    token: str = "",
 ) -> list[bytes]:
     """Build the app's config-net-info (AUTH) frame sequence.
 
@@ -376,24 +417,12 @@ def build_config_net_info(
     10-character device key.  Sending anything shorter (e.g. a key plus a
     filler token) makes the station answer `03 80 01 01 01` and disconnect.
     """
-    key = device_key.strip()
-    if not key:
+    payload = build_config_net_body(
+        device_key, open_id=open_id, user_id=user_id, ssid=ssid, psk=psk,
+        bssid=bssid, cmd=cmd, token=token,
+    )
+    if not payload:
         return []
-    ssid_f = b"\x01" * 32 if not ssid else _field(ssid, 32)
-    cmd_b = bytes([(cmd >> 24) & 0xFF, (cmd >> 16) & 0xFF, (cmd >> 8) & 0xFF, cmd & 0xFF])
-    body = bytearray()
-    body += bytes([OUPES_LEN_BYTE])
-    body += ssid_f
-    body += _field(psk, 64)
-    body += _field(bssid.replace(":", ""), 6)
-    body += _field(key, 10)
-    body += _field(open_id, 33)
-    body += cmd_b
-    body += cmd_b
-    body += b"\x00" * 10
-    body += user_id.to_bytes(5, "big")
-    payload = bytes([0x01]) + bytes(body)
-
     frames = []
     for idx in range((len(payload) + 16) // 17):
         chunk = payload[idx * 17 : idx * 17 + 17].ljust(17, b"\x00")
@@ -512,6 +541,7 @@ def build_init_sequence(
     region: str = "wp-cn",
     open_id: str = "",
     user_id: int = 0,
+    token: str = "",
 ) -> list[bytes]:
     """Return the AUTH frame sequence that installs / verifies *device_key*.
 
@@ -525,7 +555,7 @@ def build_init_sequence(
     sequence byte-for-byte unchanged.
     """
     if (open_id or user_id) and not ssid:
-        return build_config_net_info(device_key, open_id=open_id, user_id=user_id)
+        return build_config_net_info(device_key, open_id=open_id, user_id=user_id, token=token)
     return _build_init_sequence_legacy(device_key, ssid=ssid, psk=psk, region=region)
 
 
