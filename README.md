@@ -1,3 +1,21 @@
+> ## This fork is archived — install from `acalcutt/oupes-mega-ble-hass`
+>
+> This fork is where the Guardian / D5 V2 ("WP") support lived while the upstream project was quiet:
+> the account-bound AUTH and identity frames, the pairing-code and claim flows, the diagnostics that
+> made reports answerable, and the WP fixes that came out of them. In December 2026 that work was
+> merged upstream — all of it, every commit, authorship intact — and releases now happen there.
+>
+> Upstream has also fixed decoding problems found after the merge, two of which started here:
+> settings replies being read as telemetry on the original Mega 1, and an AC-watt misalignment.
+> This fork does not have those fixes.
+>
+> **To move across:** point HACS at `acalcutt/oupes-mega-ble-hass` (add it as a custom repository, or
+> replace this one), update, restart. Nothing needs re-pairing or re-adding — your entities keep
+> their IDs.
+>
+> The tags and releases here stay downloadable and the history stays readable. Development simply
+> continues upstream.
+
 # OUPES Battery Systems — Home Assistant Integration
 
 Custom Home Assistant integration for OUPES battery systems: power stations
